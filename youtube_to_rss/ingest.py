@@ -75,7 +75,11 @@ def ingest_file(cfg: AppConfig, feed: FeedConfig, src: Path, *, title: str | Non
     # (Not inbox/.staging: a concurrent `y2r download` sweeps that.)
     staging = Path(tempfile.mkdtemp(prefix=".ingest-", dir=inbox_dir))
     try:
-        shutil.copy2(src, staging / (filebase + ext))   # copy, never move
+        # Copy, never move. Contents only: the source's permissions may be
+        # private (e.g. 0700), but the web server must be able to read the copy.
+        dst = staging / (filebase + ext)
+        shutil.copyfile(src, dst)
+        dst.chmod(0o644)
         (staging / (filebase + ".info.json")).write_text(json.dumps(info), encoding="utf-8")
 
         stamp_sunsets(feed, staging, cli_sunset)
