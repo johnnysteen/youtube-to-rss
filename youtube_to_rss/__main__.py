@@ -6,6 +6,7 @@ from .update_rss import main as update_rss_main
 from .scan_playlist import main as scan_playlist_main
 from .timed_release import main as release_main
 from .sunset import main as sunset_main
+from .ingest import main as ingest_main
 
 
 def main() -> None:
@@ -18,6 +19,7 @@ def main() -> None:
     sub.add_parser("scan-playlist", add_help=False)
     sub.add_parser("release", add_help=False)
     sub.add_parser("sunset", add_help=False)
+    sub.add_parser("ingest", add_help=False)
 
     args, rest = ap.parse_known_args()
 
@@ -41,6 +43,10 @@ def main() -> None:
         import sys
         sys.argv = [sys.argv[0], *rest]
         sunset_main()
+    elif args.cmd == "ingest":
+        import sys
+        sys.argv = [sys.argv[0], *rest]
+        ingest_main()
 
 
 if __name__ == "__main__":

@@ -205,6 +205,29 @@ y2r sunset --list             # show sunset episodes and when they expire
 y2r sunset myfeed1            # prune expired episodes right away
 ```
 
+### Adding local audio files
+
+`y2r ingest` puts any local audio file into a feed through the same pipeline
+as downloads, so timed-release rules and sunsets apply:
+
+```bash
+y2r ingest myfeed1 ~/talk.mp3 --title "My talk" \
+    [--description "..."] [--url https://...] [--date 2026-12-01] [--sunset 8h]
+```
+
+* The file is **copied**, never moved. A sunset deletes the feed's copy and
+  leaves your original alone.
+* Defaults: title = file name, date = today, sunset = feed or rule config.
+  Timed-release rules match on the title (or any `field` from the generated
+  `.info.json`).
+* It's copied into a private staging directory and then moved into `inbox/`
+  audio-first, so the watcher never sees a half-written episode.
+
+Writing to `inbox/` directly also works (audio first, then
+`<filebase>.info.json` with at least `title`, both moved in atomically). That
+skips timed releases and sunset resolution, though you can still set
+`"_y2r_sunset": <seconds>` in the JSON yourself.
+
 ---
 
 ## Installation
