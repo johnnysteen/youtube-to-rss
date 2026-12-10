@@ -7,9 +7,13 @@ import os
 import time
 from dataclasses import dataclass
 from pathlib import Path
+from datetime import timedelta
 from typing import Iterator, Optional
 
 import yaml
+
+from .locks import exclusive_lock
+from .sunset import FEED_LOCK, added_marker_line, expire_items, parse_sunset
 from xml.sax.saxutils import escape
 
 
@@ -29,6 +33,7 @@ class FeedConfig:
     title: str
     channelurl: str
     thumburl: str
+    sunset: Optional[timedelta] = None
 
 
 def _load_yaml(path: Path) -> dict:
@@ -51,6 +56,7 @@ def load_configs(app_yaml: Path, feeds_yaml: Path) -> tuple[AppConfig, dict[str,
             title=str(f["title"]),
             channelurl=str(f["channelurl"]),
             thumburl=str(f.get("thumburl", "")),
+            sunset=parse_sunset(f.get("sunset"), str(f["id"])),
         )
         feed_map[fc.id] = fc
 
@@ -237,6 +243,20 @@ def update_rss_for_feed(cfg: AppConfig, feed: FeedConfig, *, max_items: int | No
     inbox_dir.mkdir(parents=True, exist_ok=True)
     processing_dir.mkdir(parents=True, exist_ok=True)
 
+    # feed.lock serialises feed.body writers (this function and sunset expiry)
+    with exclusive_lock(feed_dir / FEED_LOCK):
+        _process_inbox(cfg, feed, feed_dir, inbox_dir, processing_dir, feed_body_path, max_items)
+
+        # Drop episodes past their sunset (no-op unless the feed sets `sunset`)
+        if feed.sunset is not None:
+            expire_items(feed_dir, feed.sunset)
+
+        # Rewrite feed.rss once at end (efficient + consistent)
+        write_rss(feed_dir, feed.title, cfg.host, feed.id, feed.thumburl)
+
+
+def _process_inbox(cfg: AppConfig, feed: FeedConfig, feed_dir: Path, inbox_dir: Path,
+                   processing_dir: Path, feed_body_path: Path, max_items: int | None) -> None:
     processed = 0
     for info_path in iter_info_json(inbox_dir):
         if max_items is not None and processed >= max_items:
@@ -313,6 +333,7 @@ def update_rss_for_feed(cfg: AppConfig, feed: FeedConfig, *, max_items: int | No
                 f"    <title>{title_x}</title>\n"
                 f"    <pubdate>{pub_x}</pubdate>\n"
                 f'    <guid isPermaLink="false">{guid_x}</guid>\n'
+                f"{added_marker_line()}"
                 f'    <enclosure url="http://{escape(cfg.host)}/{escape(feed.id)}/{fname_x}" type="audio/mpeg" length="{length}"></enclosure>\n'
                 "    <description>\n"
                 f"    {title_x}\n\n"
@@ -338,9 +359,6 @@ def update_rss_for_feed(cfg: AppConfig, feed: FeedConfig, *, max_items: int | No
             # If we successfully processed, delete claimed JSON
             # (If we requeued it above, this unlink will be a no-op.)
             claimed.unlink(missing_ok=True)
-
-    # Rewrite feed.rss once at end (efficient + consistent)
-    write_rss(feed_dir, feed.title, cfg.host, feed.id, feed.thumburl)
 
 
 # ----------------------------

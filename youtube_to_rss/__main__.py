@@ -5,6 +5,7 @@ from .download import main as download_main
 from .update_rss import main as update_rss_main
 from .scan_playlist import main as scan_playlist_main
 from .timed_release import main as release_main
+from .sunset import main as sunset_main
 
 
 def main() -> None:
@@ -16,6 +17,7 @@ def main() -> None:
     sub.add_parser("update-rss", add_help=False)
     sub.add_parser("scan-playlist", add_help=False)
     sub.add_parser("release", add_help=False)
+    sub.add_parser("sunset", add_help=False)
 
     args, rest = ap.parse_known_args()
 
@@ -35,6 +37,10 @@ def main() -> None:
         import sys
         sys.argv = [sys.argv[0], *rest]
         release_main()
+    elif args.cmd == "sunset":
+        import sys
+        sys.argv = [sys.argv[0], *rest]
+        sunset_main()
 
 
 if __name__ == "__main__":

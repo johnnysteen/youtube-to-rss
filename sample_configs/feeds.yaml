@@ -3,6 +3,7 @@ feeds:
     title: "Here's what I don't get"
     channelurl: "http://path/to/channel/videos"
     thumburl: "path/to/thumbnail.png"
+    sunset: "2d"                     # optional; drop episodes 2 days after they hit the feed (default: never)
     # Optional: hold matching downloads and release them into the feed later.
     # Rules are checked in order; the first whose regex matches wins.
     timed_releases:

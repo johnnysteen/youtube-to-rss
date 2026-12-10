@@ -15,6 +15,8 @@ import yaml
 
 from .locks import exclusive_lock
 from .timed_release import TimedRelease, hold_matching, parse_timed_releases, release_due
+from .sunset import parse_sunset
+from datetime import timedelta
 
 from pathlib import Path
 
@@ -49,6 +51,7 @@ class FeedConfig:
     channelurl: str
     thumburl: str
     timed_releases: tuple[TimedRelease, ...] = ()
+    sunset: timedelta | None = None   # drop from feed this long after being added; None = never
 
 
 def _load_yaml(path: Path) -> dict:
@@ -83,6 +86,7 @@ def load_configs(app_yaml: Path, feeds_yaml: Path) -> tuple[AppConfig, dict[str,
             channelurl=str(f["channelurl"]),
             thumburl=str(f.get("thumburl", "")),
             timed_releases=parse_timed_releases(f.get("timed_releases"), str(f["id"])),
+            sunset=parse_sunset(f.get("sunset"), str(f["id"])),
         )
         feed_map[fc.id] = fc
 

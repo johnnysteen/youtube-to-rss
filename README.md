@@ -157,6 +157,33 @@ y2r release --now myfeed1   # release everything held for a feed right now
 Quote `release_at` values in YAML (`"08:00"`). Unquoted times are handled, but
 quoting avoids surprises.
 
+### Sunset
+
+A feed can drop episodes automatically once they are a certain age:
+
+```yaml
+feeds:
+  - id: myfeed1
+    title: "My feed"
+    channelurl: https://www.youtube.com/@someone/videos
+    sunset: "8h"     # e.g. "90m", "8h", "2d", "1d12h", "1w"; default "never"
+```
+
+* The clock starts when the episode is **added to the feed**, not when it was
+  uploaded to YouTube. For timed-release episodes that's the release time.
+* Each new `<item>` carries a `<!-- y2r-added: ... -->` marker. Older items
+  without one fall back to their `Downloaded:` line.
+* Expired items are removed from `feed.body`/`feed.rss` and their media file
+  is deleted (the download archive still keeps them from being re-downloaded).
+* Expiry runs every minute through `y2r release` (`y2r-release.timer`) and
+  after every `update-rss`. It uses the current config, so changing `sunset`
+  also applies to episodes already in the feed.
+
+```bash
+y2r sunset --dry-run          # show how many episodes would be removed now
+y2r sunset myfeed1            # prune a feed right away
+```
+
 ---
 
 ## Installation

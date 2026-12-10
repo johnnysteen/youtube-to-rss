@@ -298,6 +298,12 @@ def main() -> None:
                       f"{data.get('rule')}\t{data.get('title')}")
         else:
             release_due(feed_dir, force=args.now)
+            # Piggyback on the per-minute release timer to prune sunset episodes
+            from .sunset import expire_feed
+            try:
+                expire_feed(cfg.document_root, cfg.host, feeds[fid])
+            except Exception as e:
+                print(f"[sunset] feed={fid} ERROR: {e}", file=sys.stderr)
 
 
 if __name__ == "__main__":
