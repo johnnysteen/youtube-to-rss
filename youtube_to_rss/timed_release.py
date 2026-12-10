@@ -32,6 +32,7 @@ from pathlib import Path
 from typing import Optional
 
 from .locks import exclusive_lock
+from .sunset import parse_sunset
 
 HOLD_SUFFIX = ".hold.json"
 INFO_SUFFIX = ".info.json"
@@ -52,6 +53,7 @@ class TimedRelease:
     at_datetime: Optional[datetime]   # one-off absolute release (naive = wall time in `timezone`)
     days: frozenset[int]              # weekday numbers (Mon=0); empty = every day
     timezone: Optional[str]
+    sunset: object = None             # timedelta, NEVER, or None (not set: inherit feed default)
 
     def matches(self, info: dict) -> bool:
         value = info.get(self.field)
@@ -156,6 +158,7 @@ def parse_timed_releases(raw_list, feed_id: str) -> tuple[TimedRelease, ...]:
             at_datetime=at_datetime,
             days=days,
             timezone=tz_name,
+            sunset=parse_sunset(raw.get("sunset"), f"timed_releases[{name}]"),
         ))
     return tuple(rules)
 

@@ -3,7 +3,8 @@ feeds:
     title: "Here's what I don't get"
     channelurl: "http://path/to/channel/videos"
     thumburl: "path/to/thumbnail.png"
-    sunset: "2d"                     # optional; drop episodes 2 days after they hit the feed (default: never)
+    sunset: "2d"                     # optional; drop episodes 2 days after they hit the feed (default: never).
+                                     # Can be overridden per timed_releases rule, and by `y2r download --sunset`.
     # Optional: hold matching downloads and release them into the feed later.
     # Rules are checked in order; the first whose regex matches wins.
     timed_releases:
@@ -13,6 +14,7 @@ feeds:
         release_at: "08:00"          # next occurrence of this time after download
         days: ["sun"]                # optional; limit HH:MM releases to these weekdays
         timezone: "America/Chicago"  # optional; default is the system's local time
+        sunset: never                # optional; overrides the feed's sunset for matching episodes
       - name: "big-announcement"
         match: "(?i)announcement"
         release_at: "2026-12-25 07:00"   # one-off absolute time (released immediately if past)

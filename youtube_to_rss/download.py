@@ -15,8 +15,7 @@ import yaml
 
 from .locks import exclusive_lock
 from .timed_release import TimedRelease, hold_matching, parse_timed_releases, release_due
-from .sunset import parse_sunset
-from datetime import timedelta
+from .sunset import INFO_KEY, describe, parse_sunset, resolve_sunset
 
 from pathlib import Path
 
@@ -51,7 +50,7 @@ class FeedConfig:
     channelurl: str
     thumburl: str
     timed_releases: tuple[TimedRelease, ...] = ()
-    sunset: timedelta | None = None   # drop from feed this long after being added; None = never
+    sunset: object = None   # feed default: timedelta, NEVER, or None (unset = never)
 
 
 def _load_yaml(path: Path) -> dict:
@@ -86,7 +85,7 @@ def load_configs(app_yaml: Path, feeds_yaml: Path) -> tuple[AppConfig, dict[str,
             channelurl=str(f["channelurl"]),
             thumburl=str(f.get("thumburl", "")),
             timed_releases=parse_timed_releases(f.get("timed_releases"), str(f["id"])),
-            sunset=parse_sunset(f.get("sunset"), str(f["id"])),
+            sunset=parse_sunset(f.get("sunset"), f"feed {f['id']}"),
         )
         feed_map[fc.id] = fc
 
@@ -272,7 +271,36 @@ def yt_dlp_with_cookie_fallback(
 # Download phase
 # ----------------------------
 
-def download_feed(cfg: AppConfig, feed: FeedConfig, max_downloads: int | None, override_url: str | None) -> None:
+def stamp_sunsets(feed: FeedConfig, staging_dir: Path, cli_sunset=None) -> None:
+    """
+    Resolve each new episode's sunset (feed default -> matching timed-release
+    rule -> CLI; later overrides earlier) and stamp it into its .info.json.
+    """
+    from .timed_release import find_rule
+    for info_path in sorted(staging_dir.glob("*.info.json")):
+        try:
+            info = json.loads(info_path.read_text(encoding="utf-8"))
+        except Exception:
+            continue
+        if info.get("_type", "video") == "playlist":
+            continue
+        rule = find_rule(feed.timed_releases, info)
+        sunset = resolve_sunset(feed.sunset, rule.sunset if rule else None, cli_sunset)
+        if sunset is None:
+            if INFO_KEY not in info:
+                continue
+            info.pop(INFO_KEY, None)
+        else:
+            info[INFO_KEY] = sunset.total_seconds()
+        tmp = info_path.with_name(info_path.name + ".tmp")
+        tmp.write_text(json.dumps(info), encoding="utf-8")
+        os.replace(tmp, info_path)
+        print(f"[sunset] feed={feed.id} sunset={describe(sunset)} title={info.get('title')!r}",
+              file=os.sys.stderr)
+
+
+def download_feed(cfg: AppConfig, feed: FeedConfig, max_downloads: int | None, override_url: str | None,
+                  cli_sunset=None) -> None:
     feed_dir = cfg.document_root / feed.id
     inbox_dir = feed_dir / "inbox" / ".staging"
     inbox_dir.mkdir(parents=True, exist_ok=True)
@@ -352,6 +380,9 @@ def download_feed(cfg: AppConfig, feed: FeedConfig, max_downloads: int | None, o
             run_id=run_id
         )
 
+        # Per-episode sunset, stamped into .info.json (travels with held episodes)
+        stamp_sunsets(feed, inbox_dir, cli_sunset)
+
         # Timed releases: matching episodes go to held/ instead of inbox/
         hold_matching(feed.id, feed.timed_releases, inbox_dir, feed_dir / "held")
 
@@ -378,10 +409,17 @@ def main() -> None:
     ap.add_argument("-n", "--max-downloads", type=int, default=None, help="Override numdl for this run")
     ap.add_argument("-v", "--override-url", default=None, help="Override channel URL for this run")
 
+    ap.add_argument("--sunset", default=None,
+                    help="Drop this run's episodes from the feed this long after they're added "
+                         "(e.g. 8h, 2d, never); overrides feed and timed-release sunsets")
     ap.add_argument("--app", default=str(DEFAULT_APP))
     ap.add_argument("--feeds", default=str(DEFAULT_FEEDS))
 
     args = ap.parse_args()
+    try:
+        cli_sunset = parse_sunset(args.sunset, "--sunset")
+    except ValueError as e:
+        raise SystemExit(str(e))
 
     print(f"Using app config: {args.app}")
     print(f"Using feeds config: {args.feeds}")
@@ -391,7 +429,7 @@ def main() -> None:
     if not feed:
         raise SystemExit(f"Unknown feed_id: {args.feed_id}")
 
-    download_feed(cfg, feed, args.max_downloads, args.override_url)
+    download_feed(cfg, feed, args.max_downloads, args.override_url, cli_sunset)
 
 
 if __name__ == "__main__":

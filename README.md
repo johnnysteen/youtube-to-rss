@@ -159,29 +159,50 @@ quoting avoids surprises.
 
 ### Sunset
 
-A feed can drop episodes automatically once they are a certain age:
+Episodes can be given a sunset: they're dropped from the feed (and their media
+deleted) a set time after they're **added to the feed**. The clock doesn't start
+at the YouTube upload or the download. For timed-release episodes it starts at
+the release time.
+
+An episode's sunset comes from three layers. Each later layer overrides the
+earlier ones:
+
+1. Feed default: `sunset:` on the feed (default `never`)
+2. Timed-release rule: `sunset:` on the matching rule, if set
+3. Command line: `y2r download <feed> --sunset 8h` (applies to that run)
 
 ```yaml
 feeds:
   - id: myfeed1
     title: "My feed"
     channelurl: https://www.youtube.com/@someone/videos
-    sunset: "8h"     # e.g. "90m", "8h", "2d", "1d12h", "1w"; default "never"
+    sunset: "2d"                  # e.g. "90m", "8h", "2d", "1d12h", "1w", "never"
+    timed_releases:
+      - match: "(?i)lauds"
+        release_at: "03:00"
+        sunset: "8h"              # overrides the feed default
+      - match: "(?i)special"
+        release_at: "12:00"
+        sunset: never             # keep these forever
 ```
 
-* The clock starts when the episode is **added to the feed**, not when it was
-  uploaded to YouTube. For timed-release episodes that's the release time.
-* Each new `<item>` carries a `<!-- y2r-added: ... -->` marker. Older items
-  without one fall back to their `Downloaded:` line.
-* Expired items are removed from `feed.body`/`feed.rss` and their media file
-  is deleted (the download archive still keeps them from being re-downloaded).
-* Expiry runs every minute through `y2r release` (`y2r-release.timer`) and
-  after every `update-rss`. It uses the current config, so changing `sunset`
-  also applies to episodes already in the feed.
+How it works:
+
+* At download time the resolved duration is stamped into the episode's
+  `.info.json` (`_y2r_sunset`, in seconds), so it travels with held episodes.
+* update-rss writes episodes that have a sunset to `<feed>/feed.sunset`
+  instead of `feed.body`. Each item carries a `<!-- y2r-expires: ... -->`
+  marker with its absolute expiry.
+* `feed.rss` is built from the header, then `feed.sunset`, then `feed.body`.
+* Expiry only scans `feed.sunset`, which stays small. Large `feed.body` files
+  are never read. It runs every minute through `y2r release`
+  (`y2r-release.timer`) and after every update-rss.
+* The expiry is fixed when the episode is added. Changing the config later
+  only affects new downloads.
 
 ```bash
-y2r sunset --dry-run          # show how many episodes would be removed now
-y2r sunset myfeed1            # prune a feed right away
+y2r sunset --list             # show sunset episodes and when they expire
+y2r sunset myfeed1            # prune expired episodes right away
 ```
 
 ---

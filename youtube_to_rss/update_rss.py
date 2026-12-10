@@ -7,13 +7,13 @@ import os
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from datetime import timedelta
+from datetime import datetime as _dt
 from typing import Iterator, Optional
 
 import yaml
 
 from .locks import exclusive_lock
-from .sunset import FEED_LOCK, added_marker_line, expire_items, parse_sunset
+from .sunset import FEED_LOCK, SUNSET_BODY, expire_items, expires_marker_line, info_sunset
 from xml.sax.saxutils import escape
 
 
@@ -33,7 +33,6 @@ class FeedConfig:
     title: str
     channelurl: str
     thumburl: str
-    sunset: Optional[timedelta] = None
 
 
 def _load_yaml(path: Path) -> dict:
@@ -56,7 +55,6 @@ def load_configs(app_yaml: Path, feeds_yaml: Path) -> tuple[AppConfig, dict[str,
             title=str(f["title"]),
             channelurl=str(f["channelurl"]),
             thumburl=str(f.get("thumburl", "")),
-            sunset=parse_sunset(f.get("sunset"), str(f["id"])),
         )
         feed_map[fc.id] = fc
 
@@ -215,8 +213,12 @@ def prepend_feed_item(feed_body: Path, item_xml: str) -> None:
 # feed.body may be very large. We prepend new <item> blocks
 # and never load or parse the full RSS feed into memory.
 def write_rss(feed_dir: Path, title: str, host: str, feed_id: str, thumburl: str) -> None:
-    body_path = feed_dir / "feed.body"
-    feed_body = body_path.read_text(encoding="utf-8") if body_path.exists() else ""
+    # header + feed.sunset (expiring episodes) + feed.body (permanent episodes)
+    feed_body = ""
+    for name in (SUNSET_BODY, "feed.body"):
+        path = feed_dir / name
+        if path.exists():
+            feed_body += path.read_text(encoding="utf-8")
 
     rss = (
         '<?xml version="1.0" encoding="UTF-8"?>\n'
@@ -247,9 +249,8 @@ def update_rss_for_feed(cfg: AppConfig, feed: FeedConfig, *, max_items: int | No
     with exclusive_lock(feed_dir / FEED_LOCK):
         _process_inbox(cfg, feed, feed_dir, inbox_dir, processing_dir, feed_body_path, max_items)
 
-        # Drop episodes past their sunset (no-op unless the feed sets `sunset`)
-        if feed.sunset is not None:
-            expire_items(feed_dir, feed.sunset)
+        # Drop sunset episodes whose expiry has passed (only reads feed.sunset)
+        expire_items(feed_dir)
 
         # Rewrite feed.rss once at end (efficient + consistent)
         write_rss(feed_dir, feed.title, cfg.host, feed.id, feed.thumburl)
@@ -324,6 +325,9 @@ def _process_inbox(cfg: AppConfig, feed: FeedConfig, feed_dir: Path, inbox_dir: 
             fname_x = escape(published_media.name)
             pub_x = escape(pubstring)
 
+            sunset = info_sunset(data)
+            marker = expires_marker_line(_dt.now().astimezone() + sunset) if sunset else ""
+
             now_str = time.strftime("%a, %d %b %Y %H:%M:%S%p%Z")
             now_x = escape(now_str)
 
@@ -333,7 +337,7 @@ def _process_inbox(cfg: AppConfig, feed: FeedConfig, feed_dir: Path, inbox_dir: 
                 f"    <title>{title_x}</title>\n"
                 f"    <pubdate>{pub_x}</pubdate>\n"
                 f'    <guid isPermaLink="false">{guid_x}</guid>\n'
-                f"{added_marker_line()}"
+                f"{marker}"
                 f'    <enclosure url="http://{escape(cfg.host)}/{escape(feed.id)}/{fname_x}" type="audio/mpeg" length="{length}"></enclosure>\n'
                 "    <description>\n"
                 f"    {title_x}\n\n"
@@ -345,7 +349,8 @@ def _process_inbox(cfg: AppConfig, feed: FeedConfig, feed_dir: Path, inbox_dir: 
                 "    </item>\n"
             )
 
-            prepend_feed_item(feed_body_path, item_xml)
+            # Episodes with a sunset go to feed.sunset (small, scanned for expiry)
+            prepend_feed_item(feed_dir / SUNSET_BODY if sunset else feed_body_path, item_xml)
             processed += 1
 
         except Exception as e:
