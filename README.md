@@ -81,6 +81,8 @@ Global settings, including:
 Example (abridged):
 
 ```yaml
+db_path: youtube-to-rss.sqlite3
+
 site:
   base_url: https://example.com
   document_root: /media/Tuscany/Library/WebServer/Documents
@@ -95,6 +97,12 @@ yt_dlp:
     - -i
   extractor_args: youtube:player_client=default,-android_sdkless
 ````
+
+`db_path` is optional. Both phases resolve relative paths from the directory
+containing `app.yaml`, defaulting to `youtube-to-rss.sqlite3` beside it. Keep
+this file outside the public document root. Only `db.connect(cfg.db_path)`
+creates the catalog. Loading the configuration does not migrate archives or
+change the current download and RSS workflows.
 
 > **Important:** Use an absolute path for `yt-dlp`. Cron does not inherit your shell `$PATH`.
 

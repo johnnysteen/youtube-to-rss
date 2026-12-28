@@ -13,6 +13,7 @@ from typing import Iterable
 import shutil
 import yaml
 
+from .db import DEFAULT_DB_PATH, resolve_db_path
 from .locks import exclusive_lock
 from .timed_release import TimedRelease, hold_matching, parse_timed_releases, release_due
 from .sunset import INFO_KEY, describe, parse_sunset, resolve_sunset
@@ -40,7 +41,7 @@ class AppConfig:
     cookies_file: str | None
     use_cookies_on_fail: bool
     fail_signatures: list[str]
-
+    db_path: Path = DEFAULT_DB_PATH
 
 
 @dataclass(frozen=True)
@@ -75,6 +76,7 @@ def load_configs(app_yaml: Path, feeds_yaml: Path) -> tuple[AppConfig, dict[str,
         cookies_file=auth.get("cookies_file"),
         use_cookies_on_fail=bool(auth.get("use_cookies_on_fail", False)),
         fail_signatures=list(auth.get("fail_signatures", [])),
+        db_path=resolve_db_path(app_yaml, app),
     )
 
     feed_map: dict[str, FeedConfig] = {}
@@ -346,6 +348,7 @@ def download_feed(cfg: AppConfig, feed: FeedConfig, max_downloads: int | None, o
         cookies_file=cfg.cookies_file,
         use_cookies_on_fail=cfg.use_cookies_on_fail,
         fail_signatures=cfg.fail_signatures,
+        db_path=cfg.db_path,
     )
 
     with exclusive_lock(lock_path):

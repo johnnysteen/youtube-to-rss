@@ -1,3 +1,6 @@
+# Shared SQLite catalog. Relative paths start at the directory containing app.yaml.
+db_path: youtube-to-rss.sqlite3
+
 site:
   host:  # www.sample.com
   document_root:  # where host is served from (media will be at documentroot/your-feed/feed.rss)
@@ -45,7 +48,7 @@ yt_dlp:
 
 auth:
   # Optional; leave null or remove block if not using cookies
-  cookies_file: "C:\Users\johna\python\youtube-to-rss\youtube.com_cookies.txt"
+  cookies_file: 'C:\Users\johna\python\youtube-to-rss\youtube.com_cookies.txt'
   use_cookies_on_fail: true
 
   # Strings that trigger retry-with-cookies. Only helps with genuine auth
