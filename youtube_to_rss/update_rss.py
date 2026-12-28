@@ -12,6 +12,7 @@ from typing import Iterator, Optional
 
 import yaml
 
+from .db import DEFAULT_DB_PATH, resolve_db_path
 from .locks import exclusive_lock
 from .sunset import FEED_LOCK, SUNSET_BODY, expire_items, expires_marker_line, info_sunset
 from xml.sax.saxutils import escape
@@ -25,6 +26,7 @@ from xml.sax.saxutils import escape
 class AppConfig:
     host: str
     document_root: Path
+    db_path: Path = DEFAULT_DB_PATH
 
 
 @dataclass(frozen=True)
@@ -46,6 +48,7 @@ def load_configs(app_yaml: Path, feeds_yaml: Path) -> tuple[AppConfig, dict[str,
     cfg = AppConfig(
         host=str(app["site"]["host"]).strip().replace("https://", "").replace("http://", ""),
         document_root=Path(app["site"]["document_root"]).expanduser().resolve(),
+        db_path=resolve_db_path(app_yaml, app),
     )
 
     feed_map: dict[str, FeedConfig] = {}
